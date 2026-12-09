@@ -1,0 +1,6 @@
+{
+	"extends": "//",
+	"files": {
+		"includes": ["**", "!types/claude-code.d.ts"]
+	}
+}
