@@ -1,0 +1,4 @@
+{
+	"description": "Detects known mid-prompt /skill-name markers, leaves submitted text unchanged, and adds a hidden note telling the model to load the skill with the Skill tool and lets the Skill tool run a disable-model-invocation skill the user asked for in that prompt. Subagent prompts get the skill instructions inlined.",
+	"modules": ["./dist/register.js"]
+}
