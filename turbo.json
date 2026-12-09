@@ -1,0 +1,9 @@
+{
+	"tasks": {
+		"build": { "cache": false },
+		"check": { "dependsOn": ["check:type", "check:lint", "//#check:lint"] },
+		"check:lint": {},
+		"check:type": {},
+		"//#check:lint": {}
+	}
+}

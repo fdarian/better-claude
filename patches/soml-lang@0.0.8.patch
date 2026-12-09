@@ -1,0 +1,13 @@
+diff --git a/distribution/error.js b/distribution/error.js
+index b59b88fbdd79bfb61bd0bb48695b28993032f87d..62a0f8a1c674bcfeef1bef6f871c30f338a9f387 100644
+--- a/distribution/error.js
++++ b/distribution/error.js
+@@ -2,7 +2,7 @@ import { findLineEnd } from "./shared.js";
+ const CONTEXT_LINES = 2;
+ const MAX_LINE_WIDTH = 100;
+ // With the `v` flag, a surrogate in the class matches only when it is unpaired.
+-const UNPRINTABLE = /[\p{Bidi_Control}\u{D800}-\u{DFFF}[\p{Control}--\t]]/gv;
++const UNPRINTABLE = /[\p{Bidi_Control}[\p{Control}--\t]\u{D800}-\u{DFFF}]/gv;
+ /**
+ Thrown when the input is not a valid document, by `parse()`, `parseTree()`, `format()`, `formatEdits()`, `formatCollectionEdits()`, `edit()`, and `editEdits()`. Extends `SyntaxError`.
+ 

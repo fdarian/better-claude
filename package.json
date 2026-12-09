@@ -1,0 +1,12 @@
+{
+	"name": "@repo/root",
+	"scripts": {
+		"check:lint": "biome check",
+		"build:plugins": "turbo run build --filter=@repo/cc-mode --filter=@repo/skill-mention"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.5.1",
+		"turbo": "2.10.0"
+	},
+	"packageManager": "pnpm@12.9.0"
+}

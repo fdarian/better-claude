@@ -1,0 +1,10 @@
+packages:
+  - "packages/*"
+  - "common/*"
+allowBuilds:
+  msgpackr-extract: true
+virtualStoreType: global
+catalog:
+  tsrs: 0.18.0-ts7.1.0-dev.20260929
+patchedDependencies:
+  soml-lang@0.0.8: patches/soml-lang@0.0.8.patch
