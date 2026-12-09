@@ -1,19 +1,35 @@
 import { describe, expect, test } from "bun:test";
 import { decodeConfigFile } from "../hooks/config";
 
-const path = "/home/.config/cc-mode/config.json";
+const path = "/home/.config/better-claude/config.soml";
 
-function decode(config: unknown) {
-	return decodeConfigFile(path, JSON.stringify(config));
+const EMPTY = { inject: [], system: [], subagent: { effort: {} } };
+
+/** SOML is a JSON superset, so the section is written as JSON. */
+function decode(section: unknown) {
+	return decodeConfigFile(path, JSON.stringify({ "cc-mode": section }));
 }
 
 describe("Config", () => {
-	test("an empty document is an empty config", () => {
-		expect(decode({})).toEqual({
-			inject: [],
-			system: [],
-			subagent: { effort: {} },
-		});
+	test("an empty section is an empty config", () => {
+		expect(decode({})).toEqual(EMPTY);
+	});
+	test("a document without a cc-mode section is an empty config", () => {
+		expect(decodeConfigFile(path, "other: { a: 1 }")).toEqual(EMPTY);
+	});
+	test("other top-level keys are ignored, even malformed for cc-mode", () => {
+		expect(
+			decodeConfigFile(
+				path,
+				`inject: "not for cc-mode"
+other-plugin: { anything: [1, 2] }
+cc-mode: { inject: [{ skill: "a" }] }
+`,
+			),
+		).toEqual({ ...EMPTY, inject: [{ skill: "a" }] });
+	});
+	test("a document that is not an object throws", () => {
+		expect(() => decodeConfigFile(path, "[1, 2]")).toThrow(path);
 	});
 	test("keeps only the fields a rule sets", () => {
 		expect(
@@ -103,26 +119,23 @@ describe("Config", () => {
 		}
 	});
 	test("names the file when the text does not parse", () => {
-		expect(() => decodeConfigFile(path, "{")).toThrow(path);
-		expect(() => decodeConfigFile("/c/config.soml", "inject: [")).toThrow(
-			"/c/config.soml",
-		);
+		expect(() => decodeConfigFile(path, "cc-mode: {")).toThrow(path);
 	});
-	test("reads SOML and JSON into the same config", () => {
-		const soml = decodeConfigFile(
-			"/c/config.soml",
-			`# comment
-inject: [{ skill: "a", entrypoint: ["cli"] }]
-subagent: { effort: { haiku: { enabled: true, effort: "low" } } }
+	test("reads a SOML section with comments", () => {
+		expect(
+			decodeConfigFile(
+				path,
+				`# comment
+cc-mode: {
+	inject: [{ skill: "a", entrypoint: ["cli"] }]
+	subagent: { effort: { haiku: { enabled: true, effort: "low" } } }
+}
 `,
-		);
-		const json = decodeConfigFile(
-			"/c/config.json",
-			JSON.stringify({
-				inject: [{ skill: "a", entrypoint: ["cli"] }],
-				subagent: { effort: { haiku: { enabled: true, effort: "low" } } },
-			}),
-		);
-		expect(soml).toEqual(json);
+			),
+		).toEqual({
+			...EMPTY,
+			inject: [{ skill: "a", entrypoint: ["cli"] }],
+			subagent: { effort: { haiku: { enabled: true, effort: "low" } } },
+		});
 	});
 });

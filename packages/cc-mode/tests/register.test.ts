@@ -55,13 +55,20 @@ const jsxFactory = (tag: unknown, props: unknown, ...children: unknown[]) => ({
 	children: children.filter((child) => child !== false),
 });
 
-const DESKTOP_CONFIG = JSON.stringify({
+const CONFIG_PATH = "/home/.config/better-claude/config.soml";
+
+/** SOML is a JSON superset, so the `cc-mode` section is written as JSON. */
+function configFile(section: unknown): string {
+	return JSON.stringify({ "cc-mode": section });
+}
+
+const DESKTOP_CONFIG = configFile({
 	inject: [
 		{ skill: "mode-thinker", entrypoint: ["claude-desktop"] },
 		{ skill: "use-oagent", entrypoint: ["claude-desktop"] },
 	],
 });
-const EMPTY_CONFIG = '{"inject":[]}';
+const EMPTY_CONFIG = configFile({ inject: [] });
 
 const SKILL_FILES: Record<string, string> = {
 	"/home/.claude/skills/mode-thinker/SKILL.md": "Think.",
@@ -82,7 +89,7 @@ const SKILL_FILES: Record<string, string> = {
 function fsWith(config: () => string) {
 	return fsOf(() => ({
 		...SKILL_FILES,
-		"/home/.config/cc-mode/config.json": config(),
+		[CONFIG_PATH]: config(),
 	}));
 }
 
@@ -187,7 +194,7 @@ const engineNext = async () => ({ sections: [ENGINE_SECTION] });
 
 test("prompt.compose appends one session section per matching system rule", async () => {
 	const compose = hooks().get("prompt.compose") as ComposeHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		system: [
 			{ file: "~/prompts/wiki.md", name: "wiki", cwd: "/project" },
 			{ file: "/home/prompts/style.txt", name: "style", model: ["opus"] },
@@ -209,7 +216,7 @@ test("prompt.compose appends one session section per matching system rule", asyn
 
 test("prompt.compose appends the stdout of a system shell rule", async () => {
 	const compose = hooks().get("prompt.compose") as ComposeHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		system: [{ shell: "cat think.md", name: "think" }],
 	});
 	const calls: (readonly string[])[] = [];
@@ -230,7 +237,7 @@ test("prompt.compose appends the stdout of a system shell rule", async () => {
 
 test("prompt.compose still injects a noLog system rule", async () => {
 	const compose = hooks().get("prompt.compose") as ComposeHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		system: [{ shell: "cat quiet.md", name: "quiet", noLog: true }],
 	});
 	const result = await compose(
@@ -250,7 +257,7 @@ test("prompt.compose still injects a noLog system rule", async () => {
 
 test("prompt.compose throws when a system shell command fails", async () => {
 	const compose = hooks().get("prompt.compose") as ComposeHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		system: [{ shell: "false", name: "broken" }],
 	});
 	await expect(
@@ -268,7 +275,7 @@ test("prompt.compose throws when a system shell command fails", async () => {
 
 test("prompt.compose matches the model the request is for", async () => {
 	const compose = hooks().get("prompt.compose") as ComposeHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		system: [{ file: "/home/prompts/wiki.md", name: "wiki", model: ["haiku"] }],
 	});
 	const result = await compose(
@@ -284,7 +291,7 @@ test("prompt.compose matches the model the request is for", async () => {
 
 test("prompt.compose leaves a teammate's render of its lead's prompt alone", async () => {
 	const compose = hooks().get("prompt.compose") as ComposeHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		system: [{ file: "/missing.md", name: "missing" }],
 	});
 	const result = await compose(
@@ -300,7 +307,7 @@ test("prompt.compose throws on an unreadable file or a shared name", async () =>
 	await expect(
 		compose(
 			composeEngine(
-				JSON.stringify({
+				configFile({
 					system: [{ file: "/missing.md", name: "missing" }],
 				}),
 			),
@@ -311,7 +318,7 @@ test("prompt.compose throws on an unreadable file or a shared name", async () =>
 	await expect(
 		compose(
 			composeEngine(
-				JSON.stringify({
+				configFile({
 					system: [
 						{ file: "/home/prompts/style.txt", name: "style" },
 						{ file: "/other/style.md", name: "style" },
@@ -326,7 +333,7 @@ test("prompt.compose throws on an unreadable file or a shared name", async () =>
 
 test("rules gate by entrypoint and cwd, skipping mid-prompt mentions", async () => {
 	const submit = hooks().get("prompt.submit") as SubmitHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		inject: [
 			{ skill: "wiki:wiki", entrypoint: ["cli"], cwd: "~/.agents/wiki" },
 			{
@@ -400,15 +407,11 @@ test("rules gate by entrypoint and cwd, skipping mid-prompt mentions", async () 
 	}
 });
 
-/** The skills a first prompt injects when the cc-mode folder holds `configFiles` (name to content). */
-async function injectedFrom(
-	configFiles: Record<string, string>,
-): Promise<readonly string[]> {
+/** The skills a first prompt injects when the better-claude config file holds `configText`, or is absent. */
+async function injectedFrom(configText?: string): Promise<readonly string[]> {
 	const submit = hooks().get("prompt.submit") as SubmitHook;
 	const files = { ...SKILL_FILES };
-	for (const name of Object.keys(configFiles)) {
-		files[`/home/.config/cc-mode/${name}`] = configFiles[name] ?? "";
-	}
+	if (configText !== undefined) files[CONFIG_PATH] = configText;
 	const engine = {
 		state: { get: async () => ({ value: undefined }), set: async () => {} },
 		session: {
@@ -431,58 +434,34 @@ async function injectedFrom(
 	return injected;
 }
 
-const SOML_CONFIG = `# SOML
-inject: [{ skill: "mode-thinker" }]
-`;
-
-test("a config.soml in the cc-mode folder is read", async () => {
-	expect(await injectedFrom({ "config.soml": SOML_CONFIG })).toEqual([
-		"mode-thinker",
-	]);
-});
-
-test("a config.json in the cc-mode folder is read", async () => {
+test("the cc-mode section of the better-claude config.soml is read", async () => {
 	expect(
-		await injectedFrom({
-			"config.json": '{"inject":[{"skill":"use-oagent"}]}',
-		}),
-	).toEqual(["use-oagent"]);
+		await injectedFrom(`# SOML
+other-plugin: { anything: true }
+cc-mode: { inject: [{ skill: "mode-thinker" }] }
+`),
+	).toEqual(["mode-thinker"]);
 });
 
 test("no config file means no rules", async () => {
-	expect(await injectedFrom({})).toEqual([]);
+	expect(await injectedFrom()).toEqual([]);
 });
 
-test("config.soml and config.json together throw, naming both paths", async () => {
+test("a config file without a cc-mode section means no rules", async () => {
+	expect(await injectedFrom("other-plugin: { anything: true }")).toEqual([]);
+});
+
+test("an unknown key in the cc-mode section throws, naming the file", async () => {
 	await expect(
-		injectedFrom({ "config.soml": SOML_CONFIG, "config.json": "{}" }),
-	).rejects.toThrow(
-		"/home/.config/cc-mode/config.soml and /home/.config/cc-mode/config.json",
+		injectedFrom('cc-mode: { inject: [{ skill: "a", cwdd: "/x" }] }'),
+	).rejects.toThrow(CONFIG_PATH);
+	await expect(injectedFrom("cc-mode: { injects: [] }")).rejects.toThrow(
+		"Expected no excess property",
 	);
-});
-
-test("an unknown config key throws, naming the file", async () => {
-	await expect(
-		injectedFrom({ "config.json": '{"injects":[]}' }),
-	).rejects.toThrow("Expected no excess property");
-	await expect(
-		injectedFrom({ "config.soml": 'inject: [{ skill: "a", cwdd: "/x" }]' }),
-	).rejects.toThrow("/home/.config/cc-mode/config.soml");
 });
 
 test("a config that does not parse throws, naming the file", async () => {
-	await expect(injectedFrom({ "config.json": "{" })).rejects.toThrow(
-		"/home/.config/cc-mode/config.json",
-	);
-	await expect(injectedFrom({ "config.soml": "inject: [" })).rejects.toThrow(
-		"/home/.config/cc-mode/config.soml",
-	);
-});
-
-test("the retired cc wrapper is an unknown key", async () => {
-	await expect(
-		injectedFrom({ "config.json": '{"cc":{"inject":[]}}' }),
-	).rejects.toThrow('at ["cc"]');
+	await expect(injectedFrom("cc-mode: {")).rejects.toThrow(CONFIG_PATH);
 });
 
 test("user rows show recorded skills after the original row on every surface", async () => {
@@ -896,7 +875,7 @@ async function runStep(
 
 test("turn.step overrides effort for enabled subagent families only", async () => {
 	const step = hooks().get("turn.step") as StepHook;
-	const config = JSON.stringify({
+	const config = configFile({
 		subagent: {
 			effort: {
 				sonnet: { enabled: true, effort: "low" },
@@ -907,7 +886,7 @@ test("turn.step overrides effort for enabled subagent families only", async () =
 	const engine = {
 		env: { get: async () => "/home" },
 		fs: {
-			exists: async (path: string) => path.endsWith("config.json"),
+			exists: async (path: string) => path === CONFIG_PATH,
 			read: async () => config,
 		},
 		agent: { list: async () => [{ id: "a", type: "general-purpose" }] },
@@ -939,7 +918,7 @@ test("turn.step overrides effort for enabled subagent families only", async () =
 test("turn.step keeps the effort an agent definition sets", async () => {
 	const step = hooks().get("turn.step") as StepHook;
 	const files: Record<string, string> = {
-		"/home/.config/cc-mode/config.json": JSON.stringify({
+		[CONFIG_PATH]: configFile({
 			subagent: { effort: { sonnet: { enabled: true, effort: "low" } } },
 		}),
 		"/project/.claude/agents/browser.md":
@@ -987,7 +966,7 @@ test("turn.step keeps the effort an agent definition sets", async () => {
 	expect(sent.at(-1)).toEqual({ ...reviewer, effort: "low" });
 });
 
-const NOTICE_CONFIG = JSON.stringify({
+const NOTICE_CONFIG = configFile({
 	inject: [{ skill: "mode-thinker" }],
 	system: [
 		{ file: "/home/prompts/wiki.md", name: "wiki" },
@@ -1043,7 +1022,7 @@ test("a system-only notice is recorded when no skill applies", async () => {
 	const state = new Map<string, unknown>();
 	await submitText(
 		noticeEngine(
-			JSON.stringify({
+			configFile({
 				system: [{ file: "/home/prompts/wiki.md", name: "wiki" }],
 			}),
 			state,
@@ -1055,7 +1034,7 @@ test("a system-only notice is recorded when no skill applies", async () => {
 });
 
 test("a noLog system rule is left out of the notice", async () => {
-	const config = JSON.stringify({
+	const config = configFile({
 		system: [
 			{ shell: "echo hi", name: "greeting" },
 			{ shell: "echo quiet", name: "quiet", noLog: true },
@@ -1068,7 +1047,7 @@ test("a noLog system rule is left out of the notice", async () => {
 	const quietOnly = new Map<string, unknown>([["pending", "stale"]]);
 	await submitText(
 		noticeEngine(
-			JSON.stringify({
+			configFile({
 				system: [{ shell: "echo quiet", name: "quiet", noLog: true }],
 			}),
 			quietOnly,
@@ -1083,7 +1062,7 @@ test("no notice is recorded when nothing applies", async () => {
 	const state = new Map<string, unknown>([["pending", "stale"]]);
 	await submitText(
 		noticeEngine(
-			JSON.stringify({
+			configFile({
 				system: [{ shell: "echo", name: "e", model: ["haiku"] }],
 			}),
 			state,
@@ -1200,8 +1179,8 @@ test("turn.step throws on an invalid subagent effort entry", async () => {
 		const engine = {
 			env: { get: async () => "/home" },
 			fs: {
-				exists: async (path: string) => path.endsWith("config.json"),
-				read: async () => JSON.stringify({ subagent: { effort } }),
+				exists: async (path: string) => path === CONFIG_PATH,
+				read: async () => configFile({ subagent: { effort } }),
 			},
 		} as unknown as EngineInterface;
 		const event = {
@@ -1215,6 +1194,6 @@ test("turn.step throws on an invalid subagent effort entry", async () => {
 				yield* [] as never[];
 				return input as unknown as TurnStepResult;
 			}),
-		).rejects.toThrow("/home/.config/cc-mode/config.json");
+		).rejects.toThrow(CONFIG_PATH);
 	}
 });

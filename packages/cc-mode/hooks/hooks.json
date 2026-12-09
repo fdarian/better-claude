@@ -1,4 +1,4 @@
 {
-	"description": "Inject skills matched by `inject` rules in ~/.config/cc-mode/config.{soml,json} on the first main-agent user prompt and the first prompt after compaction, and append `system` rule files or shell output to the main agent's system prompt.",
+	"description": "Inject skills matched by `inject` rules under the `cc-mode` key of ~/.config/better-claude/config.soml on the first main-agent user prompt and the first prompt after compaction, and append `system` rule files or shell output to the main agent's system prompt.",
 	"modules": ["./dist/register.js"]
 }

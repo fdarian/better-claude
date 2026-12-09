@@ -78,54 +78,37 @@ const decodeConfig = Schema.decodeUnknownSync(Config, {
 	onExcessProperty: "error",
 });
 
-function parseText(path: string, text: string): unknown {
-	return path.endsWith(".soml")
-		? parse(text, { integers: "number" })
-		: JSON.parse(text);
-}
+/** Shared by every better-claude plugin; each reads only its own top-level section. */
+const CONFIG_SECTION = "cc-mode";
 
-async function readConfigText(
-	$: EngineInterface,
-	home: string,
-): Promise<{ path: string; text: string } | undefined> {
-	const directory = `${home}/.config/cc-mode`;
-	const found: string[] = [];
-	for (const name of ["config.soml", "config.json"]) {
-		if (await $.fs.exists(`${directory}/${name}`)) {
-			found.push(`${directory}/${name}`);
-		}
-	}
-	if (found.length > 1) {
-		throw new Error(
-			`cc-mode config exists in two formats, keep one: ${found.join(" and ")}`,
-		);
-	}
-	const path = found[0];
-	return path === undefined ? undefined : { path, text: await $.fs.read(path) };
-}
+const ConfigDocument = Schema.Struct({
+	[CONFIG_SECTION]: Schema.optionalKey(Schema.Unknown),
+});
+const decodeDocument = Schema.decodeUnknownSync(ConfigDocument);
 
 export function decodeConfigFile(path: string, text: string): Config {
 	try {
-		return decodeConfig(parseText(path, text));
+		const document = decodeDocument(parse(text, { integers: "number" }));
+		const section = document[CONFIG_SECTION];
+		return decodeConfig(section === undefined ? {} : section);
 	} catch (cause) {
 		const reason = cause instanceof Error ? cause.message : String(cause);
 		throw new Error(`${path}: ${reason}`, { cause });
 	}
 }
 
-/** An absent config file is an empty config. */
+/** An absent config file, or one without a `cc-mode` section, is an empty config. */
 export async function loadConfig(
 	$: EngineInterface,
 ): Promise<{ home: string; config: Config }> {
 	const home = await $.env.get("HOME");
 	if (home === undefined || home === "")
 		throw new Error("cc-mode requires HOME");
-	const file = await readConfigText($, home);
+	const path = `${home}/.config/better-claude/config.soml`;
 	return {
 		home,
-		config:
-			file === undefined
-				? decodeConfig({})
-				: decodeConfigFile(file.path, file.text),
+		config: (await $.fs.exists(path))
+			? decodeConfigFile(path, await $.fs.read(path))
+			: decodeConfig({}),
 	};
 }
