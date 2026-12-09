@@ -1,0 +1,4 @@
+{
+	"description": "Inject skills matched by `inject` rules in ~/.config/cc-mode/config.{soml,json} on the first main-agent user prompt and the first prompt after compaction, and append `system` rule files or shell output to the main agent's system prompt.",
+	"modules": ["./dist/register.js"]
+}

@@ -1,0 +1,9 @@
+{
+	"name": "cc-mode",
+	"version": "0.1.0",
+	"description": "Inject skills matched by `inject` rules (entrypoint, cwd, model) on the first user prompt and the first prompt after compaction, with a notice on the desktop prompt row. Append files or shell output matched by `system` rules to the main agent's system prompt. Rules live in ~/.config/cc-mode/config.soml or config.json.",
+	"author": {
+		"name": "Farrel Darian"
+	},
+	"types": "./types/index.d.ts"
+}
