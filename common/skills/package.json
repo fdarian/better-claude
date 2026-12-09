@@ -1,0 +1,20 @@
+{
+	"name": "@repo/skills",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"check:lint": "biome check",
+		"check:tsc": "tsrs --noEmit",
+		"check:type": "pnpm run check:tsc",
+		"test": "bun test"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.3.14",
+		"tsrs": "catalog:",
+		"typescript": "^7.0.2"
+	}
+}
