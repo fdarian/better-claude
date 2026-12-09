@@ -1,0 +1,25 @@
+{
+	"$schema": "https://json.schemastore.org/claude-code-marketplace.json",
+	"name": "better-claude",
+	"version": "1.0.0",
+	"description": "fdarian's collection of Claude Code plugins.",
+	"owner": {
+		"name": "Farrel Darian"
+	},
+	"plugins": [
+		{
+			"name": "cc-mode",
+			"source": "./packages/cc-mode",
+			"description": "Inject skills by `inject` rules (entrypoint, cwd, model), append files or shell output to the system prompt by `system` rules, and override subagent effort per model family.",
+			"version": "0.1.0",
+			"category": "productivity"
+		},
+		{
+			"name": "skill-mention",
+			"source": "./packages/skill-mention",
+			"description": "Detect mid-prompt /skill-name references without changing prompt text, then attach labeled skill instructions as hidden context.",
+			"version": "0.1.0",
+			"category": "productivity"
+		}
+	]
+}
