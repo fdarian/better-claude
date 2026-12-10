@@ -3,3 +3,4 @@
 *.local*
 .turbo
 **/dist
+!packages/*/hooks/dist
