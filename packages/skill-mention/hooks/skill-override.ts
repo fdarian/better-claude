@@ -1,11 +1,15 @@
 import { type DiscoveredSkill, isTypedForSkillTool } from "@repo/skills";
 
 // peer: another session of the user's, passing on their instructions.
+// unclassified: what the desktop app injects with no person stamped on it,
+// which is how the brief of a session another one started (start_session,
+// hand_off_to_session) arrives; it also covers the app's own event messages.
 const USER_VOICE_ORIGINS: readonly string[] = [
 	"composer",
 	"bridge",
 	"sdk",
 	"peer",
+	"unclassified",
 ];
 
 export function speaksForUser(origin: { kind: string }): boolean {

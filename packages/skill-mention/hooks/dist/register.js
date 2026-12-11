@@ -385,7 +385,8 @@ const USER_VOICE_ORIGINS = [
 	"composer",
 	"bridge",
 	"sdk",
-	"peer"
+	"peer",
+	"unclassified"
 ];
 function speaksForUser(origin) {
 	return USER_VOICE_ORIGINS.includes(origin.kind);

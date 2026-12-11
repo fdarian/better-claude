@@ -33,7 +33,13 @@ const REJECTION =
 	"Skill use-opus-plan cannot be used with Skill tool due to disable-model-invocation. Ask the user to run /use-opus-plan themselves — it cannot be invoked via the Skill tool. Do not replicate this skill's workflow by other means — it is reserved for explicit user invocation.";
 
 describe("speaksForUser", () => {
-	test.each(["composer", "bridge", "sdk", "peer"])("accepts %p", (kind) => {
+	test.each([
+		"composer",
+		"bridge",
+		"sdk",
+		"peer",
+		"unclassified",
+	])("accepts %p", (kind) => {
 		expect(speaksForUser({ kind })).toBe(true);
 	});
 
