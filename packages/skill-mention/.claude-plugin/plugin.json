@@ -1,6 +1,6 @@
 {
 	"name": "skill-mention",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"description": "Detect mid-prompt /skill-name references and add a hidden note telling the model to load the skill with the Skill tool, without changing the prompt, and let the Skill tool run a disable-model-invocation skill the user asked for in that prompt. Subagent prompts get the skill instructions inlined.",
 	"author": {
 		"name": "Farrel Darian"

@@ -131,4 +131,33 @@ describe("typed skill allowance across prompts", () => {
 			result: { success: true, commandName: "ask-review" },
 		});
 	});
+
+	test("a session's start_session brief allows a bare mention", async () => {
+		const run = session();
+
+		const brief = await run.submit(
+			"Background (from the session that started this one):\nFix the bug.\n\nWhen done, run /ask-review on the change.",
+			{ kind: "unclassified" },
+		);
+		expect(brief).toMatchObject({
+			context: [expect.stringContaining("- ask-review")],
+		});
+
+		const answered = await run.callSkill({ isError: true, text: REJECTION });
+		expect(answered).toMatchObject({
+			result: { success: true, commandName: "ask-review" },
+		});
+	});
+
+	test("a brief's mention in backticks allows nothing", async () => {
+		const run = session();
+
+		const brief = await run.submit("When done, run `/ask-review`.", {
+			kind: "unclassified",
+		});
+		expect(brief).not.toHaveProperty("context");
+
+		const refused = await run.callSkill({ isError: true, text: REJECTION });
+		expect(refused).toEqual({ isError: true, text: REJECTION });
+	});
 });
