@@ -11700,36 +11700,62 @@ async function systemText($, source) {
 async function entrypoint($) {
 	return entrypointOf(await $.env.get("CLAUDE_CODE_ENTRYPOINT"), await $.env.get("CLAUDE_CODE_ENVIRONMENT_KIND"));
 }
+async function currentInvocation($, home) {
+	return {
+		entrypoint: await entrypoint($),
+		cwd: await $.session.root(),
+		home,
+		model: await $.session.model()
+	};
+}
+/** The skills the `inject` rules match, in rule order. */
+async function matchedSkills($, loaded, invocation) {
+	const names = skillsFor(loaded.config.inject, invocation);
+	if (names.length === 0) return /* @__PURE__ */ new Map();
+	const discovered = await discoverAllSkills({
+		exists: (path) => $.fs.exists(path),
+		list: (path) => $.fs.list(path),
+		read: (path) => $.fs.read(path)
+	}, invocation.home, invocation.cwd);
+	return new Map(names.map((name) => {
+		const skill = discovered.get(name);
+		if (skill === void 0) throw new Error(`Unknown skill: ${name}`);
+		return [name, skill];
+	}));
+}
+/**
+* Auto-compaction runs inside a turn, so waiting for the next prompt would
+* leave the rest of the turn without the skills. An appended row is hidden from
+* the user; a message added to the compaction's result would show as a prompt.
+*/
+async function restoreSkills($) {
+	const loaded = await loadConfig($);
+	const skills = await matchedSkills($, loaded, await currentInvocation($, loaded.home));
+	if (skills.size > 0) await $.session.append({ message: {
+		type: "user",
+		content: Array.from(skills.values(), (skill) => ({
+			type: "text",
+			text: skillContextBlock(skill)
+		}))
+	} });
+	await $.state.set(compacted, "restored");
+}
 function register(on) {
 	const definesEffort = /* @__PURE__ */ new Map();
 	on("prompt.submit", async ($, e, next) => {
 		await $.state.set(pending, null);
-		const afterCompaction = (await $.state.get(compacted)).value === true;
+		const compaction = (await $.state.get(compacted)).value;
+		const afterCompaction = compaction === "pending" || compaction === "restored";
 		if (await $.session.turns() !== 0 && !afterCompaction) return next(e);
 		const loaded = await loadConfig($);
-		const home = loaded.home;
-		const cwd = await $.session.cwd();
-		const invocation = {
-			entrypoint: await entrypoint($),
-			cwd,
-			home,
-			model: await $.session.model()
-		};
-		const matched = skillsFor(loaded.config.inject, invocation);
+		const invocation = await currentInvocation($, loaded.home);
+		const skills = await matchedSkills($, loaded, invocation);
 		const system = systemSourcesFor(loaded.config.system, invocation).filter((source) => !source.noLog).map((source) => source.name);
-		const skills = matched.length === 0 ? /* @__PURE__ */ new Map() : await discoverAllSkills({
-			exists: (path) => $.fs.exists(path),
-			list: (path) => $.fs.list(path),
-			read: (path) => $.fs.read(path)
-		}, home, cwd);
 		const mentioned = matchedSkillNames(e.text, skills, { matchesLeadingCommand: false });
-		const names = matched.filter((name) => !mentioned.includes(name));
-		const blocks = names.map((name) => {
-			const skill = skills.get(name);
-			if (skill === void 0) throw new Error(`Unknown skill: ${name}`);
-			return skillContextBlock(skill);
-		});
-		if (afterCompaction) await $.state.set(compacted, false);
+		const injected = Array.from(skills).filter((entry) => !mentioned.includes(entry[0]));
+		const names = injected.map((entry) => entry[0]);
+		const blocks = compaction === "restored" ? [] : injected.map((entry) => skillContextBlock(entry[1]));
+		if (afterCompaction) await $.state.set(compacted, null);
 		if (names.length > 0 || system.length > 0) await $.state.set(pending, {
 			skills: [...names],
 			system
@@ -11774,7 +11800,10 @@ function register(on) {
 		return result;
 	});
 	on("turn.step", async function* ($, e, next) {
-		if (e.agentId === void 0) return yield* next(e);
+		if (e.agentId === void 0) {
+			if ((await $.state.get(compacted)).value === "pending") await restoreSkills($);
+			return yield* next(e);
+		}
 		const loaded = await loadConfig($);
 		const home = loaded.home;
 		const effort = resolveEffort(e.model, loaded.config.subagent.effort);
@@ -11792,7 +11821,7 @@ function register(on) {
 	});
 	on("session.compact", async ($, e, next) => {
 		const result = await next(e);
-		await $.state.set(compacted, true);
+		if (e.agentId === void 0 && e.trigger !== "precompute" && result.skip === void 0) await $.state.set(compacted, "pending");
 		return result;
 	});
 	on("ui.render", { component: "UserMessage" }, async ($, e, next) => {

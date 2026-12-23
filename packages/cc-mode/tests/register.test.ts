@@ -384,6 +384,7 @@ test("rules gate by entrypoint and cwd, skipping mid-prompt mentions", async () 
 			session: {
 				turns: async () => 0,
 				cwd: async () => item.cwd,
+				root: async () => item.cwd,
 				model: async () => "claude-opus-5-5",
 			},
 			env: {
@@ -417,6 +418,7 @@ async function injectedFrom(configText?: string): Promise<readonly string[]> {
 		session: {
 			turns: async () => 0,
 			cwd: async () => "/project",
+			root: async () => "/project",
 			model: async () => "claude-opus-5-5",
 		},
 		env: { get: async () => "/home" },
@@ -562,6 +564,7 @@ test("desktop indicator binds worktree prompts by UUID, not rendered text", asyn
 		session: {
 			turns: async () => 0,
 			cwd: async () => "/project",
+			root: async () => "/project",
 			model: async () => "claude-opus-5-5",
 		},
 		env: {
@@ -667,6 +670,7 @@ test("dropped submissions and non-injected later prompts cannot bind stale skill
 			session: {
 				turns: async () => session.turns,
 				cwd: async () => "/project",
+				root: async () => "/project",
 				model: async () => "claude-opus-5-5",
 			},
 			env: {
@@ -747,6 +751,7 @@ test("uses transcript turns even when newly loaded or reloaded", async () => {
 				session: {
 					turns: async () => turns,
 					cwd: async () => "/project",
+					root: async () => "/project",
 					model: async () => "claude-opus-5-5",
 					append: async (notice: unknown) => {
 						notices.push(notice);
@@ -795,14 +800,17 @@ test("compaction re-arms exactly one prompt, only after next succeeds", async ()
 			| undefined;
 		if (submit === undefined || compact === undefined)
 			throw new Error("Missing hooks");
-		const state: { value: boolean | undefined } = { value: undefined };
-		const writes: boolean[] = [];
+		const state: { value: string | null | undefined } = { value: undefined };
+		const writes: (string | null)[] = [];
 		const engine = {
 			state: {
 				get: async (ref: { key: string }) => ({
 					value: ref.key === "compacted" ? state.value : undefined,
 				}),
-				set: async (ref: { plugin: string; key: string }, value: boolean) => {
+				set: async (
+					ref: { plugin: string; key: string },
+					value: string | null,
+				) => {
 					if (ref.key === "pending") return;
 					expect(ref).toEqual({ plugin: "cc-mode", key: "compacted" });
 					state.value = value;
@@ -812,6 +820,7 @@ test("compaction re-arms exactly one prompt, only after next succeeds", async ()
 			session: {
 				turns: async () => 10,
 				cwd: async () => "/project",
+				root: async () => "/project",
 				model: async () => "claude-opus-5-5",
 				append: async () => {},
 			},
@@ -826,8 +835,11 @@ test("compaction re-arms exactly one prompt, only after next succeeds", async ()
 			wait: false,
 			origin: { kind: "composer" },
 		};
-		const compactEvent = {} as SessionCompactInput;
-		const compactResult = {} as SessionCompactResult;
+		const compactEvent: SessionCompactInput = {
+			trigger: "manual",
+			messages: [],
+		};
+		const compactResult: SessionCompactResult = { messages: [] };
 		await expect(
 			compact(engine, compactEvent, async () => {
 				throw new Error("Compaction failed");
@@ -840,9 +852,9 @@ test("compaction re-arms exactly one prompt, only after next succeeds", async ()
 				return compactResult;
 			}),
 		).toBe(compactResult);
-		expect(writes).toEqual([true]);
+		expect(writes).toEqual(["pending"]);
 		await submit(engine, event, async (input) => {
-			expect(state.value).toBe(false);
+			expect(state.value).toBeNull();
 			expect(input.context).toHaveLength(config === DESKTOP_CONFIG ? 2 : 0);
 			return { text: input.text, context: input.context };
 		});
@@ -850,7 +862,7 @@ test("compaction re-arms exactly one prompt, only after next succeeds", async ()
 			expect(input).toBe(event);
 			return { text: input.text };
 		});
-		expect(writes).toEqual([true, false]);
+		expect(writes).toEqual(["pending", null]);
 	}
 });
 
@@ -884,6 +896,7 @@ test("turn.step overrides effort for enabled subagent families only", async () =
 		},
 	});
 	const engine = {
+		state: { get: async () => ({ value: undefined }) },
 		env: { get: async () => "/home" },
 		fs: {
 			exists: async (path: string) => path === CONFIG_PATH,
@@ -979,6 +992,7 @@ function noticeEngine(
 	config: string,
 	state: Map<string, unknown>,
 	session: { turns: number },
+	appended: string[][] = [],
 ) {
 	return {
 		state: {
@@ -990,6 +1004,10 @@ function noticeEngine(
 		session: {
 			turns: async () => session.turns,
 			cwd: async () => "/project",
+			root: async () => "/project",
+			append: async (args: { message: { content: { text: string }[] } }) => {
+				appended.push(args.message.content.map((block) => block.text));
+			},
 			model: async () => "claude-opus-5-5",
 		},
 		env: { get: async () => "/home" },
@@ -1081,11 +1099,9 @@ test("system names are noticed only on the first turn and after compaction", asy
 	expect(state.get("pending")).toBeNull();
 
 	const compact = hooks().get("session.compact") as CompactHook;
-	await compact(
-		engine,
-		{} as SessionCompactInput,
-		async () => ({}) as SessionCompactResult,
-	);
+	await compact(engine, { trigger: "manual", messages: [] }, async () => ({
+		messages: [],
+	}));
 	await submitText(engine, "after compaction");
 	expect(state.get("pending")).toEqual({
 		skills: ["mode-thinker"],
@@ -1093,6 +1109,72 @@ test("system names are noticed only on the first turn and after compaction", asy
 	});
 	await submitText(engine, "once only");
 	expect(state.get("pending")).toBeNull();
+});
+
+/** A main-thread step; the compaction tests need nothing of the response. */
+async function mainStep(engine: EngineInterface): Promise<void> {
+	const event = { turnId: "turn", index: 1, model: "claude-opus-5-5" };
+	await runStep(
+		hooks().get("turn.step") as StepHook,
+		engine,
+		event as TurnStepInput,
+		// biome-ignore lint/correctness/useYield: stub for the stream beneath
+		async function* () {
+			return {} as TurnStepResult;
+		},
+	);
+}
+
+test("a turn that goes on after compaction gets the skills back once, and the next prompt only the notice", async () => {
+	const state = new Map<string, unknown>();
+	const appended: string[][] = [];
+	const engine = noticeEngine(NOTICE_CONFIG, state, { turns: 3 }, appended);
+	const compact = hooks().get("session.compact") as CompactHook;
+	await mainStep(engine);
+	expect(appended).toEqual([]);
+
+	await compact(engine, { trigger: "auto", messages: [] }, async () => ({
+		messages: [],
+	}));
+	await mainStep(engine);
+	await mainStep(engine);
+	expect(appended.map(skillNames)).toEqual([["mode-thinker"]]);
+
+	const submitted = await submitText(engine, "next prompt");
+	expect(submitted.context).toEqual([]);
+	expect(state.get("pending")).toEqual({
+		skills: ["mode-thinker"],
+		system: ["wiki", "greeting"],
+	});
+	await submitText(engine, "once only");
+	expect(state.get("pending")).toBeNull();
+});
+
+test("skills that fail to load after compaction are retried", async () => {
+	const state = new Map<string, unknown>([["compacted", "pending"]]);
+	const broken = configFile({ inject: [{ skill: "missing" }] });
+	await expect(
+		mainStep(noticeEngine(broken, state, { turns: 3 })),
+	).rejects.toThrow("Unknown skill: missing");
+	expect(state.get("compacted")).toBe("pending");
+});
+
+test("a compaction that leaves the main conversation alone changes nothing", async () => {
+	const compact = hooks().get("session.compact") as CompactHook;
+	const compacted: SessionCompactResult = { messages: [] };
+	const skipped: SessionCompactResult = { skip: "off" };
+	const cases: [SessionCompactInput, SessionCompactResult][] = [
+		[{ trigger: "auto", agentId: "agent", messages: [] }, compacted],
+		[{ trigger: "precompute", messages: [] }, compacted],
+		[{ trigger: "auto", messages: [] }, skipped],
+		[{ trigger: "manual", messages: [] }, skipped],
+	];
+	for (const [event, answer] of cases) {
+		const state = new Map<string, unknown>();
+		const engine = noticeEngine(NOTICE_CONFIG, state, { turns: 3 });
+		expect(await compact(engine, event, async () => answer)).toBe(answer);
+		expect(state.size).toBe(0);
+	}
 });
 
 test("session.append binds the system names to the injected row", async () => {

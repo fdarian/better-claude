@@ -10,7 +10,8 @@ export type CcModePending = { skills: string[]; system: string[] };
 declare module "claude-code" {
 	interface PluginState {
 		"cc-mode": {
-			compacted: boolean;
+			/** `pending`: the skills are gone; `restored`: they are back, only the notice is due. */
+			compacted: "pending" | "restored" | null;
 			injections: CcModeInjection[];
 			pending: CcModePending | null;
 		};
