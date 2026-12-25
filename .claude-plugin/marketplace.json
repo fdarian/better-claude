@@ -18,7 +18,7 @@
 			"name": "skill-mention",
 			"source": "./packages/skill-mention",
 			"description": "Detect mid-prompt /skill-name references without changing prompt text, then attach labeled skill instructions as hidden context.",
-			"version": "0.1.0",
+			"version": "0.1.1",
 			"category": "productivity"
 		}
 	]

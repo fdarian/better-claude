@@ -25,6 +25,7 @@ describe("discoverSkills", () => {
 			directory: "/home/.claude/skills/fallback-name",
 			body: "Instructions.",
 			disableModelInvocation: false,
+			allowInvocationByName: false,
 			model: undefined,
 			effort: undefined,
 			fork: false,
@@ -46,6 +47,7 @@ describe("discoverSkills", () => {
 			directory: "/home/.claude/skills/directory-name",
 			body: "Body.",
 			disableModelInvocation: false,
+			allowInvocationByName: false,
 			model: undefined,
 			effort: undefined,
 			fork: false,
@@ -72,6 +74,7 @@ describe("discoverSkills", () => {
 			directory: "/project/.claude/skills/project-shared",
 			body: "Project.",
 			disableModelInvocation: false,
+			allowInvocationByName: false,
 			model: undefined,
 			effort: undefined,
 			fork: false,
@@ -99,6 +102,27 @@ describe("disable-model-invocation", () => {
 
 		expect(skills.get("user-only")?.disableModelInvocation).toBe(true);
 		expect(skills.get("explicit-false")?.disableModelInvocation).toBe(false);
+	});
+});
+
+describe("allow-invocation-by-name", () => {
+	test("is on only when frontmatter says true", () => {
+		const skills = discoverSkills([
+			{
+				directory: "/s/by-name",
+				entryName: "by-name",
+				content:
+					"---\ndisable-model-invocation: true\nallow-invocation-by-name: true\n---\nBody.",
+			},
+			{
+				directory: "/s/locked",
+				entryName: "locked",
+				content: "---\ndisable-model-invocation: true\n---\nBody.",
+			},
+		]);
+
+		expect(skills.get("by-name")?.allowInvocationByName).toBe(true);
+		expect(skills.get("locked")?.allowInvocationByName).toBe(false);
 	});
 });
 
@@ -410,6 +434,7 @@ describe("skillMentionNote", () => {
 		directory: `/s/${name}`,
 		body: "B",
 		disableModelInvocation: false,
+		allowInvocationByName: false,
 		model: undefined,
 		effort: undefined,
 		fork: false,

@@ -165,15 +165,12 @@ export function register(on: On): void {
 	// real tool runs first and is replaced only when it rejects for that reason.
 	on("tool.call", { tool: "Skill" }, async ($, event, next) => {
 		const allowed = (await $.state.get(typedSkills)).value;
-		if (!isAllowedTypedSkill(event, allowed)) {
-			return next(event);
-		}
-
+		const isTyped = isAllowedTypedSkill(event, allowed);
 		const name = skillToolName(event.skill);
 		const result = await next(event);
 		if (!isModelInvocationRejection(result)) {
 			// The engine took the skill itself; only an error leaves it for a retry.
-			if (!result.isError) {
+			if (isTyped && !result.isError) {
 				await forgetTypedSkill($, name);
 			}
 
@@ -182,22 +179,36 @@ export function register(on: On): void {
 
 		const skill = (await allSkills($)).get(name);
 		if (skill === undefined) {
-			throw new Error(`Missing discovered skill: ${name}`);
+			if (isTyped) {
+				throw new Error(`Missing discovered skill: ${name}`);
+			}
+
+			return result;
 		}
 
-		$.ui.log(`answered Skill(${name}): named by a prompt from the user`, {
-			to: "debug",
-		});
+		if (!isTyped && !skill.allowInvocationByName) {
+			return result;
+		}
+
+		$.ui.log(
+			`answered Skill(${name}): ${isTyped ? "named by a prompt from the user" : "allow-invocation-by-name"}`,
+			{ to: "debug" },
+		);
 
 		const body = substituteArguments(await expandedBody($, skill), event.args);
 		try {
 			const effort = skillEffort(skill);
 			if (!skill.fork) {
-				await $.state.set(skillTurn, {
-					model: skillModel(skill),
-					effort,
-				});
-				await forgetTypedSkill($, name);
+				// skillTurn steers the main thread, so a subagent's call must not set it.
+				if (event.agentId === undefined) {
+					await $.state.set(skillTurn, {
+						model: skillModel(skill),
+						effort,
+					});
+				}
+				if (isTyped) {
+					await forgetTypedSkill($, name);
+				}
 
 				return {
 					result: { success: true, commandName: name },
@@ -228,7 +239,9 @@ export function register(on: On): void {
 				);
 			}
 
-			await forgetTypedSkill($, name);
+			if (isTyped) {
+				await forgetTypedSkill($, name);
+			}
 
 			return {
 				result: {

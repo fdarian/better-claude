@@ -9,6 +9,7 @@ export type DiscoveredSkill = {
 	directory: string;
 	body: string;
 	disableModelInvocation: boolean;
+	allowInvocationByName: boolean;
 	model: string | undefined;
 	effort: string | undefined;
 	fork: boolean;
@@ -115,6 +116,7 @@ function skillFromDocument(
 		directory: document.directory,
 		body,
 		disableModelInvocation: scalars.get("disable-model-invocation") === "true",
+		allowInvocationByName: scalars.get("allow-invocation-by-name") === "true",
 		model: scalars.get("model"),
 		effort: scalars.get("effort"),
 		fork: scalars.get("context") === "fork",

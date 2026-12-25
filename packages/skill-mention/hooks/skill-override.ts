@@ -19,7 +19,8 @@ export function skillToolName(skill: string): string {
 }
 
 // A user-only skill is noted only when the Skill tool would accept it, which
-// takes a prompt that speaks for the user with /name set apart by whitespace.
+// takes a prompt that speaks for the user with /name set apart by whitespace,
+// or allow-invocation-by-name in the skill's own frontmatter.
 export function skillsToNote(
 	text: string,
 	skills: readonly DiscoveredSkill[],
@@ -28,6 +29,7 @@ export function skillsToNote(
 	return skills.filter(
 		(skill) =>
 			!skill.disableModelInvocation ||
+			skill.allowInvocationByName ||
 			(forUser && isTypedForSkillTool(text, skill.name)),
 	);
 }

@@ -16,12 +16,17 @@ import {
 	userOnlyNames,
 } from "../hooks/skill-override";
 
-function skill(name: string, disableModelInvocation: boolean): DiscoveredSkill {
+function skill(
+	name: string,
+	disableModelInvocation: boolean,
+	allowInvocationByName = false,
+): DiscoveredSkill {
 	return {
 		name,
 		directory: `/s/${name}`,
 		body: "B",
 		disableModelInvocation,
+		allowInvocationByName,
 		model: undefined,
 		effort: undefined,
 		fork: false,
@@ -76,6 +81,16 @@ describe("skillsToNote", () => {
 		expect(
 			skillsToNote("try /closed now", skills, false).map((s) => s.name),
 		).toEqual(["open"]);
+	});
+
+	test("keeps a skill that allows invocation by name, whoever wrote the prompt", () => {
+		expect(
+			skillsToNote(
+				"try /by-name, now",
+				[skill("by-name", true, true)],
+				false,
+			).map((s) => s.name),
+		).toEqual(["by-name"]);
 	});
 
 	test("keeps a user-only skill a peer session passes on from the user", () => {

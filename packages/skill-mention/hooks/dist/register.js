@@ -143,6 +143,7 @@ function skillFromDocument(document) {
 		directory: document.directory,
 		body,
 		disableModelInvocation: scalars.get("disable-model-invocation") === "true",
+		allowInvocationByName: scalars.get("allow-invocation-by-name") === "true",
 		model: scalars.get("model"),
 		effort: scalars.get("effort"),
 		fork: scalars.get("context") === "fork",
@@ -395,7 +396,7 @@ function skillToolName(skill) {
 	return trimmed.startsWith("/") ? trimmed.slice(1) : trimmed;
 }
 function skillsToNote(text, skills, forUser) {
-	return skills.filter((skill) => !skill.disableModelInvocation || forUser && isTypedForSkillTool(text, skill.name));
+	return skills.filter((skill) => !skill.disableModelInvocation || skill.allowInvocationByName || forUser && isTypedForSkillTool(text, skill.name));
 }
 function userOnlyNames(skills) {
 	return skills.filter((skill) => skill.disableModelInvocation).map((skill) => skill.name);
@@ -527,25 +528,29 @@ function register(on) {
 		});
 	});
 	on("tool.call", { tool: "Skill" }, async ($, event, next) => {
-		if (!isAllowedTypedSkill(event, (await $.state.get(typedSkills)).value)) return next(event);
+		const isTyped = isAllowedTypedSkill(event, (await $.state.get(typedSkills)).value);
 		const name = skillToolName(event.skill);
 		const result = await next(event);
 		if (!isModelInvocationRejection(result)) {
-			if (!result.isError) await forgetTypedSkill($, name);
+			if (isTyped && !result.isError) await forgetTypedSkill($, name);
 			return result;
 		}
 		const skill = (await allSkills($)).get(name);
-		if (skill === void 0) throw new Error(`Missing discovered skill: ${name}`);
-		$.ui.log(`answered Skill(${name}): named by a prompt from the user`, { to: "debug" });
+		if (skill === void 0) {
+			if (isTyped) throw new Error(`Missing discovered skill: ${name}`);
+			return result;
+		}
+		if (!isTyped && !skill.allowInvocationByName) return result;
+		$.ui.log(`answered Skill(${name}): ${isTyped ? "named by a prompt from the user" : "allow-invocation-by-name"}`, { to: "debug" });
 		const body = substituteArguments(await expandedBody($, skill), event.args);
 		try {
 			const effort = skillEffort(skill);
 			if (!skill.fork) {
-				await $.state.set(skillTurn, {
+				if (event.agentId === void 0) await $.state.set(skillTurn, {
 					model: skillModel(skill),
 					effort
 				});
-				await forgetTypedSkill($, name);
+				if (isTyped) await forgetTypedSkill($, name);
 				return {
 					result: {
 						success: true,
@@ -573,7 +578,7 @@ function register(on) {
 				text: agent.deny
 			};
 			if (agent.isError || agent.text === void 0 || !("agentId" in agent.result)) throw new Error(agent.text ?? `Forked skill ${name} returned no answer`);
-			await forgetTypedSkill($, name);
+			if (isTyped) await forgetTypedSkill($, name);
 			return { result: {
 				success: true,
 				commandName: name,

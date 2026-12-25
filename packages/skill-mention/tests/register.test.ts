@@ -15,13 +15,16 @@ type Handler = (
 ) => Promise<unknown>;
 
 // Only the engine surface register() touches for a non-fork user-only skill.
-function session() {
+function session(frontmatter = "") {
 	const handlers = new Map<string, Handler>();
 	const values = new Map<string, unknown>();
 	const key = (ref: { plugin: string; key: string }) =>
 		`${ref.plugin}/${ref.key}`;
 	const files = new Map([
-		[SKILL_FILE, "---\ndisable-model-invocation: true\n---\nReview it."],
+		[
+			SKILL_FILE,
+			`---\ndisable-model-invocation: true\n${frontmatter}---\nReview it.`,
+		],
 	]);
 	const directories = new Map([
 		["/home/.claude/skills", [{ name: "ask-review", kind: "dir" }]],
@@ -69,13 +72,13 @@ function session() {
 		return handler($, { text, origin }, async (e) => e);
 	}
 
-	async function callSkill(result: unknown) {
+	async function callSkill(result: unknown, agentId?: string) {
 		const handler = handlers.get("tool.call:Skill");
 		if (handler === undefined) {
 			throw new Error("tool.call Skill not registered");
 		}
 
-		return handler($, { skill: "ask-review" }, async () => result);
+		return handler($, { skill: "ask-review", agentId }, async () => result);
 	}
 
 	return { submit, callSkill, values };
@@ -130,5 +133,50 @@ describe("typed skill allowance across prompts", () => {
 		expect(answered).toMatchObject({
 			result: { success: true, commandName: "ask-review" },
 		});
+	});
+});
+
+describe("allow-invocation-by-name", () => {
+	const BY_NAME = "allow-invocation-by-name: true\nmodel: opus\n";
+	const rejected = { isError: true, text: REJECTION };
+
+	test.each([
+		undefined,
+		"agent-1",
+	])("answers every call without a mention, agentId %p", async (agentId) => {
+		const run = session(BY_NAME);
+
+		for (let call = 0; call < 2; call += 1) {
+			expect(await run.callSkill(rejected, agentId)).toMatchObject({
+				result: { success: true, commandName: "ask-review" },
+				context: [expect.stringContaining("Review it.")],
+			});
+		}
+	});
+
+	test("a subagent's call leaves the main thread's model and allowance alone", async () => {
+		const run = session(BY_NAME);
+
+		await run.submit("please /ask-review this");
+		await run.callSkill(rejected, "agent-1");
+
+		expect(run.values.get("skill-mention/skillTurn")).toEqual({});
+		expect(run.values.get("skill-mention/typedSkills")).toEqual(["ask-review"]);
+	});
+
+	test("without the field, an unmentioned or subagent call stays refused", async () => {
+		const run = session();
+
+		expect(await run.callSkill(rejected)).toEqual(rejected);
+
+		await run.submit("please /ask-review this");
+		expect(await run.callSkill(rejected, "agent-1")).toEqual(rejected);
+	});
+
+	test("does not touch another kind of error", async () => {
+		const run = session(BY_NAME);
+		const failed = { isError: true, text: "Skill is switched off" };
+
+		expect(await run.callSkill(failed)).toEqual(failed);
 	});
 });
